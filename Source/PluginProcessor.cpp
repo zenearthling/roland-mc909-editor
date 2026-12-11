@@ -717,6 +717,11 @@ void MC909EditorProcessor::timerCallback()
 
         if (followUnit.load())
         {
+            // A knob moved on a different part from the one shown: switch the editor to it (the unit's selected part).
+            if (part >= 0 && part != selectedPart && followSwitch.exchange (false))
+                setSelectedPart (part);
+            followSwitch = false;
+
             if (part < 0 || part == selectedPart)
             {
                 hub.logLine ("--- following the unit: reading part " + juce::String (selectedPart + 1) + " ---");
@@ -927,6 +932,7 @@ void MC909EditorProcessor::sysExReceived (const juce::MidiMessage& m)
                              + juce::String::toHexString (raw[5]) + (applied ? ", applied live" : ", will re-read") + ")");
 
             followPart = part;
+            followSwitch = true;
             followDueAt = now + (applied ? 900u : 450u);
         }
         return;

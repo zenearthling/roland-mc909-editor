@@ -223,6 +223,7 @@ private:
     std::atomic<bool>     followUnit { true };
     std::atomic<bool>     rhythmTabOpen { false };
     std::atomic<uint32_t> followDueAt { 0 };      // 0 = nothing pending, else the time (ms) to read
+    std::atomic<bool> followSwitch { false };   // the pending follow came from a panel move: jump the editor to that part
     std::atomic<int>      followPart { -1 };      // part whose patch changed, -1 = selected part
     std::atomic<uint32_t> lastLocalEditMs { 0 };  // our own edits: ignore echoes for a moment
     void controlFromUnit (const juce::MidiMessage&);
