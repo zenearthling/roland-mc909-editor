@@ -841,6 +841,34 @@ void MC909EditorProcessor::parameterChanged (const juce::String& paramId, float 
     }
 }
 
+namespace
+{
+    /** Panel knob / slider code (the param byte of the unit's quick message) -> the editor parameter it moves, for a
+        patch part. Values are the raw 0-127 control positions, which are the editor's raw values for these parameters.
+        Envelope slots: attack = time 1, decay = time 2, sustain = level 3, release = time 4. Anything not listed here
+        is left to the re-read that follows every panel move. */
+    const mc909::ParamDef* panelParamFor (int code)
+    {
+        static const std::map<int, juce::String> ids
+        {
+            { 0x05, "tone.penv_depth" }, { 0x06, "tone.penv_t1" },  { 0x07, "tone.penv_t2" },
+            { 0x0b, "tone.tvf_cutoff" }, { 0x0c, "tone.tvf_reso" }, { 0x0d, "tone.tvf_env_depth" },
+            { 0x0e, "tone.tvf_t1" },     { 0x0f, "tone.tvf_t2" },   { 0x10, "tone.tvf_l3" },        { 0x11, "tone.tvf_t4" },
+            { 0x12, "tone.tva_t1" },     { 0x13, "tone.tva_t2" },   { 0x14, "tone.tva_l3" },        { 0x15, "tone.tva_t4" }
+        };
+
+        static std::map<int, const mc909::ParamDef*> cache;
+        if (cache.empty())
+            for (const auto& [c, id] : ids)
+                for (const auto& p : mc909::allParams())
+                    if (p.id == id)
+                        cache[c] = &p;
+
+        const auto it = cache.find (code);
+        return it == cache.end() ? nullptr : it->second;
+    }
+}
+
 void MC909EditorProcessor::sysExReceived (const juce::MidiMessage& m)
 {
     if (roland::isMC909IdentityReply (m))
@@ -854,19 +882,33 @@ void MC909EditorProcessor::sysExReceived (const juce::MidiMessage& m)
     if (learning)
         learn.feedSysEx (m);
 
-    // Panel moves on the unit arrive as short 11-byte messages: F0 41 dev 5D 12 <part 0x20+n> <param> <value> .. csum F7
-    // (a knob sweep sends one per step). We don't decode them; any of them means "that part changed on the panel",
-    // so Follow re-reads the part once the stream stops.
+    // Panel moves on the unit arrive as short 11-byte messages: F0 41 dev 5D 12 <page+part> <param> <value> .. csum F7
+    // (a knob sweep sends one per step). The page is 0x00 + part for a patch part and 0x20 + part for a rhythm part.
+    // On a patch part the common knobs (cutoff, resonance, envelopes...) are applied straight to the selected tone, so
+    // the editor's knobs move with the unit's; once the stream stops, Follow re-reads the part to confirm it.
     if (const auto* raw = m.getSysExData(); m.getSysExDataSize() >= 7 && raw[0] == 0x41 && raw[2] == 0x5d && raw[3] == 0x12
-                                            && (raw[4] >> 4) == 2)
+                                            && ((raw[4] >> 4) == 0 || (raw[4] >> 4) == 2))
     {
         if (followUnit.load() && ! learning && juce::Time::getMillisecondCounter() - lastLocalEditMs.load() >= 900)
         {
             const int part = raw[4] & 0x0f;
+            const bool patchPage = (raw[4] >> 4) == 0;
+            const auto now = juce::Time::getMillisecondCounter();
+            bool applied = false;
+
+            if (patchPage && part == selectedPart)
+                if (const auto* def = panelParamFor (raw[5]))
+                {
+                    setParameterValue (*def, raw[6], false);
+                    applied = true;
+                }
+
             if (followDueAt.load() == 0)
-                hub.logLine ("unit panel move on part " + juce::String (part + 1) + " (param " + juce::String::toHexString (raw[5]) + ")");
+                hub.logLine ("unit panel move on part " + juce::String (part + 1) + " (" + (patchPage ? "patch" : "rhythm") + " page, param "
+                             + juce::String::toHexString (raw[5]) + (applied ? ", applied live" : ", will re-read") + ")");
+
             followPart = part;
-            followDueAt = juce::Time::getMillisecondCounter() + 450;
+            followDueAt = now + (applied ? 900u : 450u);
         }
         return;
     }
