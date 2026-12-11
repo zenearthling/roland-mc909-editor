@@ -4,6 +4,7 @@
 #include "MC909Map.h"
 #include "MidiHub.h"
 #include "AudioAnalyser.h"
+#include "PanelLearn.h"
 
 #include <map>
 
@@ -105,6 +106,9 @@ public:
     void setRhythmTabOpen (bool open) { rhythmTabOpen = open; }
     bool getFollowUnit() const   { return followUnit.load(); }
 
+    /** Learn panel: a guided capture of what the unit's knobs and sliders send (see PanelLearn.h). */
+    panellearn::Session& panelLearn() { return learn; }
+
     /** Instrument build: -1 not seen yet, 0 the host has not switched the sidechain on, else its channel count.
         Shown next to "no audio" so it is clear whether Live offered the sidechain at all. */
     int sidechainState() const noexcept { return sidechainChannels.load(); }
@@ -204,6 +208,7 @@ private:
     juce::AudioProcessorValueTreeState::ParameterLayout makeLayout();
 
     MidiHub hub;
+    panellearn::Session learn;
     int dt1Stored = 0, dt1Unplaced = 0, sysexUnreadable = 0;
     juce::AudioProcessorValueTreeState valueTree;
 

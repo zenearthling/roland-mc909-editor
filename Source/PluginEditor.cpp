@@ -178,6 +178,11 @@ MC909EditorComponent::MC909EditorComponent (MC909EditorProcessor& p)
     followButton.onClick = [this] { proc.setFollowUnit (followButton.getToggleState()); };
     content.addAndMakeVisible (followButton);
 
+    learnButton.setTooltip ("Guided capture of what the MC-909's own knobs and sliders send. It names one control at a time; "
+                            "turn it and the editor records the message. Saves Documents/MC909-panel-map.json.");
+    learnButton.onClick = [this] { if (learnOverlay != nullptr && ! learnOverlay->running()) learnOverlay->begin(); };
+    content.addAndMakeVisible (learnButton);
+
     macroBar = std::make_unique<MacroBar> (proc, [this] { teachModeChanged(); });
     content.addAndMakeVisible (*macroBar);
     teachOverlay = std::make_unique<TeachOverlay> (
@@ -187,6 +192,8 @@ MC909EditorComponent::MC909EditorComponent (MC909EditorProcessor& p)
     helpOverlay = std::make_unique<HelpOverlay> ([this] (juce::Point<int> p, juce::String& t, juce::String& r, juce::String& b) { return helpAt (p, t, r, b); });
     content.addChildComponent (*helpOverlay);
     macroBar->onHelp = [this] { helpModeChanged(); };
+    learnOverlay = std::make_unique<panellearn::Overlay> (proc.panelLearn(), [this] { learnButton.setToggleState (false, juce::dontSendNotification); });
+    content.addChildComponent (*learnOverlay);
 
     // Added last so it sits above everything else, including the teach / help layers.
     SearchOverlay::Host searchHost;
@@ -1106,6 +1113,7 @@ void MC909EditorComponent::resized()
         thruButton.setBounds (row.removeFromRight (110));
         followButton.setBounds (row.removeFromRight (110));
         toPartButton.setBounds (row.removeFromRight (90));
+        learnButton.setBounds (row.removeFromRight (104).reduced (2, 0));
         loadedLabel.setBounds (row.removeFromLeft (480).reduced (8, 0));
         channelLabel.setBounds (row);
     }
@@ -1113,6 +1121,7 @@ void MC909EditorComponent::resized()
     tabs.setBounds (r);
     teachOverlay->setBounds (r.withTrimmedTop (32));
     helpOverlay->setBounds (r.withTrimmedTop (32));
+    learnOverlay->setBounds (juce::Rectangle<int> (panellearn::Overlay::kWidth, panellearn::Overlay::kHeight).withCentre (r.getCentre()));
     searchOverlay->setBounds (0, 0, kBaseW, kBaseH);
 }
 

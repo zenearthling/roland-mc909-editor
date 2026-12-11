@@ -8,6 +8,7 @@
 #include "MasterPage.h"
 #include "CompEqPage.h"
 #include "PartMixerPage.h"
+#include "PanelLearnOverlay.h"
 //==============================================================================
 /** One row: name on the left, control on the right. Continuous parameters get a
     slider, enumerated ones a combo box, driven entirely by the address map. */
@@ -263,6 +264,8 @@ private:
     // Keys that light up for notes coming from the host (MIDI tracks, MPK) or the unit.
     juce::ToggleButton thruButton { "Thru to 909" };
     juce::ToggleButton followButton { "Follow unit" };
+    juce::TextButton learnButton { "Learn panel" };
+    std::unique_ptr<panellearn::Overlay> learnOverlay;
     juce::ToggleButton toPartButton { "To part" };
     bool shownKeys[128] {};
     int  shownKeysChannel = -1;

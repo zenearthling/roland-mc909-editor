@@ -75,6 +75,7 @@ MC909EditorProcessor::MC909EditorProcessor()
     };
 
     hub.onControlMessage = [this] (const juce::MidiMessage& m) { controlFromUnit (m); };
+    learn.log = [this] (const juce::String& s) { hub.logLine (s); };
 
     for (const auto& ap : quick::automatable())
         valueTree.addParameterListener (ap.id, this);
@@ -618,6 +619,13 @@ void MC909EditorProcessor::assignMacro (int slot, const ParamDef* def)
 
 void MC909EditorProcessor::controlFromUnit (const juce::MidiMessage& m)
 {
+    // Learn panel is listening: tally it and leave Follow alone, so nothing is read back mid-capture.
+    if (learn.isActive())
+    {
+        learn.feedControl (m);
+        return;
+    }
+
     if (! followUnit.load())
     {
         if (m.isProgramChange())
@@ -697,6 +705,10 @@ void MC909EditorProcessor::requestPatchOnly (int gapMs)
 
 void MC909EditorProcessor::timerCallback()
 {
+    // Learn panel is running: read nothing back, so the capture only ever hears the unit's own messages.
+    if (learn.isActive())
+        followDueAt = 0;
+
     // Follow the unit: a patch change or a panel knob move was reported a moment ago.
     if (const auto due = followDueAt.load(); due != 0 && (juce::int32) (juce::Time::getMillisecondCounter() - due) >= 0)
     {
@@ -838,13 +850,17 @@ void MC909EditorProcessor::sysExReceived (const juce::MidiMessage& m)
         return;
     }
 
+    const bool learning = learn.isActive();
+    if (learning)
+        learn.feedSysEx (m);
+
     // Panel moves on the unit arrive as short 11-byte messages: F0 41 dev 5D 12 <part 0x20+n> <param> <value> .. csum F7
     // (a knob sweep sends one per step). We don't decode them; any of them means "that part changed on the panel",
     // so Follow re-reads the part once the stream stops.
     if (const auto* raw = m.getSysExData(); m.getSysExDataSize() >= 7 && raw[0] == 0x41 && raw[2] == 0x5d && raw[3] == 0x12
                                             && (raw[4] >> 4) == 2)
     {
-        if (followUnit.load() && juce::Time::getMillisecondCounter() - lastLocalEditMs.load() >= 900)
+        if (followUnit.load() && ! learning && juce::Time::getMillisecondCounter() - lastLocalEditMs.load() >= 900)
         {
             const int part = raw[4] & 0x0f;
             if (followDueAt.load() == 0)
@@ -895,7 +911,7 @@ void MC909EditorProcessor::sysExReceived (const juce::MidiMessage& m)
             // The unit announces a patch / rhythm set change on a part as a tiny Part Info write:
             // 3 bytes at offset 1 (bank MSB, bank LSB, program). Our own reads come back from offset 0
             // and are bigger, so this is the unit speaking. Follow it.
-            if (followUnit.load() && incoming - base == 1 && dt.data.size() == 3
+            if (followUnit.load() && ! learning && incoming - base == 1 && dt.data.size() == 3
                 && juce::Time::getMillisecondCounter() - lastLocalEditMs.load() >= 900)
             {
                 hub.logLine ("unit changed the patch on part " + juce::String (part + 1) + " (bank "
