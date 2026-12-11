@@ -210,6 +210,22 @@ void MC909EditorProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         if (toPart && m.getChannel() > 0 && ! m.isSysEx())
             m.setChannel (partChannel);
 
+        // Launch Control XL 3 knobs (CC13-36) and faders (CC5-12): the editor takes them, they are not passed on.
+        if (m.isController())
+        {
+            const int cc = m.getControllerNumber();
+            int slot = -1;
+            if (cc >= xl3::knobCC0 && cc < xl3::knobCC0 + xl3::numKnobs)        slot = cc - xl3::knobCC0;
+            else if (cc >= xl3::faderCC0 && cc < xl3::faderCC0 + xl3::numFaders) slot = xl3::numKnobs + (cc - xl3::faderCC0);
+
+            if (slot >= 0)
+            {
+                xl3Value[slot] = m.getControllerValue();
+                xl3Dirty.fetch_or (1u << slot);
+                continue;
+            }
+        }
+
         if (m.isNoteOnOrOff())
             noteSeen (m.getChannel() - 1, m.getNoteNumber(), m.isNoteOn());
 
@@ -734,6 +750,9 @@ void MC909EditorProcessor::timerCallback()
         }
     }
 
+    if (const uint32_t xm = xl3Dirty.exchange (0); xm != 0)
+        applyXl3 (xm);
+
     const uint32_t mask = macroDirty.exchange (0);
     if (mask == 0)
         return;
@@ -752,6 +771,61 @@ void MC909EditorProcessor::timerCallback()
             macroLastRaw[n] = raw;
             setParameterValue (d, raw, true);
         }
+    }
+}
+
+// Preset / user / card rhythm sets are Bank Select MSB 82, SRX rhythm sets 92. With no Part Info read yet, part 10 is the rhythm part.
+bool MC909EditorProcessor::partIsRhythm (int part) const
+{
+    const auto it = blocks.find ("partInfo:" + juce::String (juce::jlimit (0, 15, part)));
+    if (it == blocks.end() || it->second.size() < 2)
+        return part == 9;
+
+    const int msb = it->second[1];
+    return msb == 82 || msb == 92;
+}
+
+const mc909::ParamDef* MC909EditorProcessor::xl3Param (int knob, bool rhythm) const
+{
+    static const mc909::ParamDef* patchCache[xl3::numKnobs] {};
+    static const mc909::ParamDef* rhythmCache[xl3::numKnobs] {};
+    static bool built = false;
+
+    if (! built)
+    {
+        for (int i = 0; i < xl3::numKnobs; ++i)
+            for (const auto& p : mc909::allParams())
+            {
+                if (xl3::knobs()[i].patchId  != nullptr && p.id == xl3::knobs()[i].patchId)  patchCache[i]  = &p;
+                if (xl3::knobs()[i].rhythmId != nullptr && p.id == xl3::knobs()[i].rhythmId) rhythmCache[i] = &p;
+            }
+        built = true;
+    }
+
+    return juce::isPositiveAndBelow (knob, xl3::numKnobs) ? (rhythm ? rhythmCache[knob] : patchCache[knob]) : nullptr;
+}
+
+void MC909EditorProcessor::applyXl3 (uint32_t mask)
+{
+    const bool rhythm = partIsRhythm (selectedPart);
+
+    for (int n = 0; n < xl3::numKnobs + xl3::numFaders; ++n)
+    {
+        if ((mask & (1u << n)) == 0)
+            continue;
+
+        const int v = juce::jlimit (0, 127, xl3Value[n].load());
+
+        if (n >= xl3::numKnobs)                         // fader: that part's level
+        {
+            static const mc909::ParamDef* level = [] { for (const auto& p : mc909::allParams()) if (p.id == "part.level") return &p; return (const mc909::ParamDef*) nullptr; }();
+            if (level != nullptr)
+                setPartValue (n - xl3::numKnobs, *level, v, true);
+            continue;
+        }
+
+        if (const auto* d = xl3Param (n, rhythm))
+            setParameterValue (*d, d->rawMin + juce::roundToInt ((float) v / 127.0f * (float) (d->rawMax - d->rawMin)), true);
     }
 }
 

@@ -5,6 +5,7 @@
 #include "MidiHub.h"
 #include "AudioAnalyser.h"
 #include "PanelLearn.h"
+#include "Xl3Map.h"
 
 #include <map>
 
@@ -242,6 +243,13 @@ private:
     int                    macroLastRaw[numMacros];
     uint32_t               macroQuietUntil = 0;
     bool                   macroSuppress = false;
+
+    // Launch Control XL 3 (see Xl3Map.h): CCs seen on the audio thread, applied on the message thread.
+    std::atomic<int>       xl3Value[xl3::numKnobs + xl3::numFaders] {};
+    std::atomic<uint32_t>  xl3Dirty { 0 };
+    const mc909::ParamDef* xl3Param (int knob, bool rhythm) const;
+    bool                   partIsRhythm (int part) const;
+    void                   applyXl3 (uint32_t mask);
 
     juce::ListenerList<EditListener> editListeners;
 
