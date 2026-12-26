@@ -29,8 +29,9 @@ namespace
 class KitPanel::Knob : public juce::Component, public juce::SettableTooltipClient, private juce::Slider::Listener
 {
 public:
-    Knob (const juce::String& caption, double lo, double hi, double home)
+    Knob (const juce::String& caption, double lo, double hi, double home, juce::Colour ring)
     {
+        slider.setColour (ui::accentColourId, ring);
         slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 56, 15);
         slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
@@ -110,8 +111,11 @@ class KitPanel::Strip : public juce::Component, private juce::TextEditor::Listen
 public:
     Strip (MC909EditorProcessor& p, int padIndex, std::function<void (int)> browse)
         : proc (p), pad (padIndex),
-          tune ("Tune", -36, 36, 0), decay ("Decay", 0, 127, 127), level ("Level", 0, 127, 127),
-          pan ("Pan", -64, 63, 0), tone ("Tone", 0, 127, 127)
+          tune  ("Tune",  -36, 36,  0,   juce::Colour (0xffff9a3c)),    // orange
+          decay ("Decay",   0, 127, 127, juce::Colour (0xffffe14d)),    // yellow
+          level ("Level",   0, 127, 127, juce::Colour (0xff4dff9f)),    // green
+          pan   ("Pan",   -64, 63,  0,   juce::Colour (0xffff62d4)),    // fuchsia
+          tone  ("Tone",    0, 127, 127, juce::Colour (0xff4fcfff))     // sky blue
     {
         keyLabel.setText (juce::String (pad + 1) + "   " + keyName (pad), juce::dontSendNotification);
         keyLabel.setFont (ui::font (12.5f, true));
