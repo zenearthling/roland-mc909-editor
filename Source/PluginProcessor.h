@@ -97,7 +97,7 @@ public:
 
     /** Bit 0 = held. Bits 1 and 2 = "struck since last looked at", one per display (keyboard
         and pad list) so very short notes still flash. Pass the display's bit to clear it. */
-    static constexpr uint8_t strikeKeyboard = 2, strikePads = 4;
+    static constexpr uint8_t strikeKeyboard = 2, strikePads = 4, strikeKit = 8;
     uint8_t takeNoteState (int channel0, int note, uint8_t strikeBit);
 
     /** Follow the unit: when it reports a patch change or a panel knob move (needs System > MIDI Tx

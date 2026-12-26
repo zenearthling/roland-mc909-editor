@@ -149,8 +149,8 @@ void MC909EditorProcessor::noteSeen (int channel0, int note, bool on)
     if (! juce::isPositiveAndBelow (channel0, 16) || ! juce::isPositiveAndBelow (note, 128))
         return;
 
-    // bit 0 = held; bits 1 and 2 = struck, cleared by each display once it has drawn them.
-    const uint8_t strikes = (uint8_t) (strikeKeyboard | strikePads);
+    // bit 0 = held; bits 1-3 = struck, cleared by each display once it has drawn them.
+    const uint8_t strikes = (uint8_t) (strikeKeyboard | strikePads | strikeKit);
     noteStates[channel0][note] = on ? (uint8_t) (1 | strikes)
                                     : (uint8_t) (noteStates[channel0][note].load() & strikes);
 }

@@ -92,6 +92,29 @@ public:
     using juce::TextButton::TextButton;
     std::function<void (bool)> onHold;
 
+    /** 0 = idle, 1 = fully lit (the drum is sounding); the glow fades as the value falls. */
+    void setFlash (float f)
+    {
+        if (std::abs (f - flash) < 0.02f && (f > 0.0f) == (flash > 0.0f))
+            return;
+        flash = f;
+        repaint();
+    }
+
+    void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+    {
+        juce::TextButton::paintButton (g, highlighted, down);
+        if (flash <= 0.0f)
+            return;
+
+        const auto r = getLocalBounds().toFloat().reduced (1.5f);
+        g.setColour (juce::Colour (0xff6bffb8).withAlpha (0.92f * flash));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (juce::Colour (0xff04140c).withAlpha (flash));
+        g.setFont (ui::font (12.5f, true));
+        g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred);
+    }
+
 private:
     void buttonStateChanged() override
     {
@@ -103,6 +126,7 @@ private:
         }
     }
     bool wasDown = false;
+    float flash = 0.0f;
 };
 
 //==============================================================================
@@ -131,8 +155,12 @@ public:
         nameEditor.addListener (this);
         addAndMakeVisible (nameEditor);
 
-        play.setTooltip ("Hold to hear this drum on the unit");
-        play.onHold = [this] (bool down) { proc.playTestNote (59 + pad, 110, down); };
+        play.setTooltip ("Hold to hear this drum on the unit. Lights whenever the drum plays, from any source");
+        play.onHold = [this] (bool down)
+        {
+            proc.playTestNote (59 + pad, 110, down);
+            proc.noteSeen (proc.getSelectedPart(), 59 + pad, down);   // so the button lights like every other source
+        };
         addAndMakeVisible (play);
 
         waveButton.setTooltip ("Click to browse all waveforms; Up / Down audition them, Enter keeps one, Esc goes back");
@@ -165,6 +193,18 @@ public:
     }
 
     void forgetDecay() { decayOn = false; }
+
+    /** Called ~30 times a second: light the PLAY button while this drum's key is held, and let it fade after. */
+    void pulse()
+    {
+        const auto s = proc.takeNoteState (proc.getSelectedPart(), 59 + pad, MC909EditorProcessor::strikeKit);
+        if ((s & (1 | MC909EditorProcessor::strikeKit)) != 0)
+            flashLevel = 1.0f;
+        else
+            flashLevel = juce::jmax (0.0f, flashLevel - 0.1f);
+
+        play.setFlash (flashLevel);
+    }
 
     void refresh()
     {
@@ -257,6 +297,7 @@ private:
 
     bool decayOn = false;
     int  original[7] {};
+    float flashLevel = 0.0f;
 };
 
 //==============================================================================
@@ -313,8 +354,15 @@ KitPanel::KitPanel (MC909EditorProcessor& p, Host h) : proc (p), host (std::move
 
 KitPanel::~KitPanel() = default;
 
+void KitPanel::pulse()
+{
+    for (auto* s : strips)
+        s->pulse();
+}
+
 void KitPanel::open()
 {
+    startTimerHz (30);
     setVisible (true);
     toFront (true);
     grabKeyboardFocus();
@@ -329,6 +377,7 @@ void KitPanel::close()
     if (! isVisible())
         return;
     chooser.reset();
+    stopTimer();
     setVisible (false);
     if (host.closed) host.closed();
 }

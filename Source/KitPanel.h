@@ -9,7 +9,8 @@
     its wave (click to browse and audition), a play button and five knobs: Tune, Decay, Level, Pan, Tone.
     Everything is edited live on the unit over SysEx. "Save kit..." writes the finished kit into a copy
     of a snd909.svd (the file from the unit's USER drive or from the CARD), ready to copy back. */
-class KitPanel : public juce::Component
+class KitPanel : public juce::Component,
+                 private juce::Timer
 {
 public:
     struct Host
@@ -37,6 +38,9 @@ public:
     /** Re-read every control from the editor's copy of the kit. */
     void refresh();
 
+    /** Light the PLAY buttons of drums that are sounding (from Live, the keyboard, the unit or the button itself). Runs on a timer. */
+    void pulse();
+
     void paint (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -45,6 +49,8 @@ public:
     static constexpr int kPads = 16;
 
 private:
+    void timerCallback() override { pulse(); }
+
     class Knob;
     class Strip;
     class HoldButton;
