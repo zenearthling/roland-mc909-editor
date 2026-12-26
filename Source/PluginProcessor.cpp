@@ -849,6 +849,122 @@ static juce::String asciiName (const std::vector<uint8_t>* data)
     return s.trimEnd();
 }
 
+void MC909EditorProcessor::markSeen (const juce::String& key, size_t offset, size_t count)
+{
+    const auto it = blocks.find (key);
+    if (it == blocks.end()) return;
+    auto& s = seen[key];
+    if (s.size() < it->second.size()) s.resize (it->second.size(), 0);
+    for (size_t i = 0; i < count && offset + i < s.size(); ++i)
+        s[offset + i] = 1;
+}
+
+int MC909EditorProcessor::getPadValue (int pad, const ParamDef& p, int tone) const
+{
+    jassert (p.block == Block::rhythmNote);
+    const auto it = blocks.find (blockKeyFor (Block::rhythmNote, juce::jlimit (0, 15, pad)));
+    if (it == blocks.end())
+        return p.rawMin;
+    return readValue (it->second, p.offset + (p.toneStride != 0 ? (uint32_t) juce::jlimit (0, 3, tone) * p.toneStride : 0u), p.numBytes);
+}
+
+void MC909EditorProcessor::setPadValue (int pad, const ParamDef& p, int rawValue, int tone, bool sendToDevice)
+{
+    jassert (p.block == Block::rhythmNote);
+    pad  = juce::jlimit (0, 15, pad);
+    tone = juce::jlimit (0, 3, tone);
+    rawValue = juce::jlimit (p.rawMin, p.rawMax, rawValue);
+
+    std::vector<uint8_t> bytes;
+    roland::toNibbles (rawValue, p.numBytes, bytes);
+
+    const uint32_t offset = p.offset + (p.toneStride != 0 ? (uint32_t) tone * p.toneStride : 0u);
+    const auto key = blockKeyFor (Block::rhythmNote, pad);
+
+    auto& data = blocks[key];
+    if (data.size() < mc909::blockByteCount (Block::rhythmNote))
+        data.resize (mc909::blockByteCount (Block::rhythmNote), 0);
+
+    for (size_t i = 0; i < bytes.size() && offset + i < data.size(); ++i)
+        data[offset + i] = bytes[i];
+    markSeen (key, offset, bytes.size());
+
+    if (sendToDevice)
+    {
+        lastLocalEditMs = juce::Time::getMillisecondCounter();
+        const auto addr = blockAddress (Block::rhythmNote, selectedPart, tone, pad) + offset;
+        hub.send (roland::makeDT1 (deviceId, addr, bytes.data(), bytes.size()));
+    }
+
+    editListeners.call ([] (EditListener& l) { l.modelChanged(); });
+}
+
+svd::KitImage MC909EditorProcessor::kitImage() const
+{
+    svd::KitImage k;
+
+    auto fill = [this] (const juce::String& key, uint8_t* dst, bool* known, size_t n)
+    {
+        const auto bi = blocks.find (key);
+        const auto si = seen.find (key);
+        for (size_t i = 0; i < n; ++i)
+        {
+            dst[i]   = (bi != blocks.end() && i < bi->second.size()) ? bi->second[i] : (uint8_t) 0;
+            known[i] = si != seen.end() && i < si->second.size() && si->second[i] != 0;
+        }
+    };
+
+    fill ("rhythmCommon:" + juce::String (selectedPart), k.common.data(), k.commonKnown.data(), k.common.size());
+    for (int pad = 0; pad < svd::kKitPads; ++pad)
+        fill (blockKeyFor (Block::rhythmNote, pad), k.pad[(size_t) pad].data(), k.padKnown[(size_t) pad].data(), k.pad[(size_t) pad].size());
+    return k;
+}
+
+void MC909EditorProcessor::setKitName (const juce::String& newName)
+{
+    const auto key = "rhythmCommon:" + juce::String (selectedPart);
+    auto& data = blocks[key];
+    if (data.size() < mc909::blockByteCount (Block::rhythmCommon))
+        data.resize (mc909::blockByteCount (Block::rhythmCommon), 0);
+
+    const auto padded = newName.paddedRight (' ', 12).substring (0, 12);
+    std::vector<uint8_t> bytes (12);
+    for (int i = 0; i < 12; ++i)
+    {
+        const auto ch = padded[i];
+        bytes[(size_t) i] = (uint8_t) (ch >= 32 && ch <= 126 ? ch : ' ');
+        data[(size_t) i] = bytes[(size_t) i];
+    }
+    markSeen (key, 0, 12);
+
+    lastLocalEditMs = juce::Time::getMillisecondCounter();
+    hub.send (roland::makeDT1 (deviceId, blockAddress (Block::rhythmCommon, selectedPart, 0), bytes.data(), bytes.size()));
+    editListeners.call ([] (EditListener& l) { l.modelChanged(); });
+}
+
+void MC909EditorProcessor::setPadName (int pad, const juce::String& newName)
+{
+    pad = juce::jlimit (0, 15, pad);
+    const auto key = blockKeyFor (Block::rhythmNote, pad);
+    auto& data = blocks[key];
+    if (data.size() < mc909::blockByteCount (Block::rhythmNote))
+        data.resize (mc909::blockByteCount (Block::rhythmNote), 0);
+
+    const auto padded = newName.paddedRight (' ', 12).substring (0, 12);
+    std::vector<uint8_t> bytes (12);
+    for (int i = 0; i < 12; ++i)
+    {
+        const auto ch = padded[i];
+        bytes[(size_t) i] = (uint8_t) (ch >= 32 && ch <= 126 ? ch : ' ');
+        data[(size_t) i] = bytes[(size_t) i];
+    }
+    markSeen (key, 0, 12);
+
+    lastLocalEditMs = juce::Time::getMillisecondCounter();
+    hub.send (roland::makeDT1 (deviceId, blockAddress (Block::rhythmNote, selectedPart, 0, pad), bytes.data(), bytes.size()));
+    editListeners.call ([] (EditListener& l) { l.modelChanged(); });
+}
+
 juce::String MC909EditorProcessor::getPadName (int pad) const
 {
     const auto it = blocks.find (blockKeyFor (Block::rhythmNote, pad));
@@ -1084,6 +1200,7 @@ void MC909EditorProcessor::sysExReceived (const juce::MidiMessage& m)
                     if (start + i < data.size())
                         data[start + i] = dt.data[i];
 
+                markSeen (blockKey (b), start, dt.data.size());
                 matched = true;
             }
         }

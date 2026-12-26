@@ -215,8 +215,12 @@ public:
     explicit RhythmPage (MC909EditorProcessor&);
     void resized() override;
 
+    /** Set by the editor: opens the Kit builder (the Kit builder button under the pad list). */
+    std::function<void()> onOpenKit;
+
 private:
     PadGrid* grid;
+    juce::TextButton kitButton { "Kit builder..." };
 
     // per-tone
     ui::ParamToggle *toneSw, *fxmSwitch, *rndPanSw, *altPanSw;

@@ -195,6 +195,17 @@ MC909EditorComponent::MC909EditorComponent (MC909EditorProcessor& p)
     learnOverlay = std::make_unique<panellearn::Overlay> (proc.panelLearn(), [this] { learnButton.setToggleState (false, juce::dontSendNotification); });
     content.addChildComponent (*learnOverlay);
 
+    // Kit builder: above the teach / help layers, below the search overlay (which it opens to browse a drum's wave).
+    {
+        KitPanel::Host kitHost;
+        kitHost.browseDrum    = [this] (int pad) { proc.setSelectedPad (pad); proc.setSelectedTone (0); browseWaves (0); };
+        kitHost.suggestedFile = [this] { return juce::File (svdSource (mc909search::Kind::userPatch).path); };
+        kitHost.status        = [this] (const juce::String& s) { flashStatus (s); };
+        kitHost.closed        = [this] { grabKeyboardFocus(); };
+        kitPanel = std::make_unique<KitPanel> (proc, std::move (kitHost));
+        content.addChildComponent (*kitPanel);
+    }
+
     // Added last so it sits above everything else, including the teach / help layers.
     SearchOverlay::Host searchHost;
     searchHost.describeAction = [this] (const mc909search::Entry& e) { return searchActionText (e); };
@@ -353,6 +364,9 @@ MC909EditorComponent::MC909EditorComponent (MC909EditorProcessor& p)
     tabs.addTab ("FX",    tabColour, pages[6], false);
     pages.add (new RoutingPage (proc));
     tabs.addTab ("Routing", tabColour, pages[7], false);
+
+    if (auto* rp = dynamic_cast<RhythmPage*> (pages[3]))
+        rp->onOpenKit = [this] { kitPanel->open(); };
 
     struct TabDef { const char* name; Block block; };
     const TabDef tabDefs[] {
@@ -923,6 +937,9 @@ void MC909EditorComponent::refreshAll()
     for (auto* p : panels)
         p->refresh();
 
+    if (kitPanel != nullptr && kitPanel->isOpen())
+        kitPanel->refresh();
+
     if (! patchNameEditor.hasKeyboardFocus (true))
         patchNameEditor.setText (proc.getPatchName(), juce::dontSendNotification);
 
@@ -1122,6 +1139,7 @@ void MC909EditorComponent::resized()
     teachOverlay->setBounds (r.withTrimmedTop (32));
     helpOverlay->setBounds (r.withTrimmedTop (32));
     learnOverlay->setBounds (juce::Rectangle<int> (panellearn::Overlay::kWidth, panellearn::Overlay::kHeight).withCentre (r.getCentre()));
+    kitPanel->setBounds (0, 0, kBaseW, kBaseH);
     searchOverlay->setBounds (0, 0, kBaseW, kBaseH);
 }
 

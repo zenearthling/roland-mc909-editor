@@ -1,5 +1,6 @@
 #pragma once
 #include "SvdFile.h"
+#include "SvdKit.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "MC909Map.h"
 #include "MidiHub.h"
@@ -148,6 +149,25 @@ public:
     juce::RangedAudioParameter* getMacroParameter (int slot);
     int  getSelectedPad() const { return selectedPad; }
 
+    //==============================================================================
+    // Kit builder: edit any of the 16 pads of the selected rhythm part without changing the selected pad.
+    //==============================================================================
+    /** `pad` 0-15 (key 59 + pad). `tone` 0-3 picks the WMT tone for parameters that repeat per tone. */
+    int  getPadValue (int pad, const mc909::ParamDef& p, int tone = 0) const;
+    void setPadValue (int pad, const mc909::ParamDef& p, int rawValue, int tone = 0, bool sendToDevice = true);
+
+    bool selectedPartIsRhythm() const { return partIsRhythm (selectedPart); }
+
+    /** The selected part's kit as the byte images snd909.svd packing wants, flagged with the bytes that
+        really arrived from the unit. Check it with svd::kitCheck before writing it anywhere. */
+    svd::KitImage kitImage() const;
+
+    /** Rhythm set name (12 characters) in Rhythm Common; sent to the unit. */
+    void setKitName (const juce::String&);
+
+    /** Name of one drum (the pad's tone name, 12 characters), pad 0-15; sent to the unit. */
+    void setPadName (int pad, const juce::String&);
+
     /** Name of a rhythm pad / of the kit, from the last Get (empty if not read yet). */
     juce::String getPadName (int pad) const;
     juce::String getKitName() const;
@@ -214,6 +234,8 @@ private:
     juce::AudioProcessorValueTreeState valueTree;
 
     std::map<juce::String, std::vector<uint8_t>> blocks;
+    std::map<juce::String, std::vector<uint8_t>> seen;   // same keys: 1 where a byte came from the unit (or was set by us)
+    void markSeen (const juce::String& key, size_t offset, size_t count);
 
     bool    partInfoSeen[16] {};
     std::atomic<uint8_t> noteStates[16][128] {};

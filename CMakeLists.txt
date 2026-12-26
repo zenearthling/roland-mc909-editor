@@ -36,6 +36,8 @@ set(MC909_SOURCES
     Source/SearchIndex.cpp
     Source/SvdFile.cpp
     Source/SvdSearch.cpp
+    Source/SvdKit.cpp
+    Source/KitPanel.cpp
     Source/SearchData.cpp
     Source/SearchOverlay.cpp
 )

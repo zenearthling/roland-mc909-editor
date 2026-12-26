@@ -910,6 +910,10 @@ RhythmPage::RhythmPage (MC909EditorProcessor& p) : PageBase (p)
 {
     grid = add<PadGrid>();
 
+    kitButton.setTooltip ("Build a whole kit: all 16 drums on one screen with audition, tuning and Save kit");
+    kitButton.onClick = [this] { if (onOpenKit) onOpenKit(); };
+    addAndMakeVisible (kitButton);
+
     toneSw    = add<ParamToggle> ("rn.t.sw", "Tone");
     waveGroup = add<ParamChoice> ("rn.t.wave_group", "Wave Group");
     waveGain  = add<ParamChoice> ("rn.t.wave_gain", "Gain");
@@ -987,7 +991,10 @@ void RhythmPage::resized()
 
     {   // PADS
         cards.push_back ({ cols[0], "Pads" });
-        grid->setBounds (contentOf (cards.back()));
+        auto c = contentOf (cards.back());
+        kitButton.setBounds (c.removeFromBottom (24));
+        c.removeFromBottom (4);
+        grid->setBounds (c);
     }
 
     {   // WAVE (selected tone)

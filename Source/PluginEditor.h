@@ -5,6 +5,7 @@
 #include "UiKit.h"
 #include "Pages.h"
 #include "SearchOverlay.h"
+#include "KitPanel.h"
 #include "MasterPage.h"
 #include "CompEqPage.h"
 #include "PartMixerPage.h"
@@ -281,6 +282,7 @@ private:
 
     // Browser over every waveform / patch / kit / pattern in the MC-909 patch list.
     std::unique_ptr<SearchOverlay> searchOverlay;
+    std::unique_ptr<KitPanel> kitPanel;     // Kit builder, opened from the Rhythm page
     void openSearch();
     void browseWaves (int target = 0);        // 0 = Wave L, 1 = Wave R
     void beginWaveBrowse (int target);
