@@ -240,7 +240,7 @@ private:
     bool    partInfoSeen[16] {};
     std::atomic<uint8_t> noteStates[16][128] {};
     std::atomic<bool>    midiThru { isInstrumentBuild };
-    std::atomic<bool>    thruToPart { isInstrumentBuild };
+    std::atomic<bool>    thruToPart { false };   // transparent by default: each message keeps its own channel
 
     // Follow the unit (see setFollowUnit). The MIDI thread only sets these; timerCallback acts on them.
     std::atomic<bool>     followUnit { true };

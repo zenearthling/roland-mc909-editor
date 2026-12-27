@@ -210,6 +210,7 @@ private:
 
     void refreshDeviceLists();
     void refreshAll();
+    void updateChannelLabel();
     void updateAccent();
 
    #ifdef MC909_UI_DEMO

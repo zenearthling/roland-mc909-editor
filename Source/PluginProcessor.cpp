@@ -1313,7 +1313,7 @@ void MC909EditorProcessor::setStateInformation (const void* data, int sizeInByte
     }
 
     midiThru = (bool) root.getProperty ("midiThru", isInstrumentBuild);
-    thruToPart = (bool) root.getProperty ("thruToPart", isInstrumentBuild);
+    thruToPart = (bool) root.getProperty ("thruToPart", false);
     followUnit = (bool) root.getProperty ("followUnit", true);
 
     hub.openOutput (root.getProperty ("midiOut", "").toString());

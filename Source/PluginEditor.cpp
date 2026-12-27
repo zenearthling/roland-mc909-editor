@@ -168,7 +168,7 @@ MC909EditorComponent::MC909EditorComponent (MC909EditorProcessor& p)
                              "whatever channel they arrive on. Turn off to let each message keep its own channel "
                              "(for example, several MIDI clips driving different parts).");
     toPartButton.setToggleState (proc.getThruToPart(), juce::dontSendNotification);
-    toPartButton.onClick = [this] { proc.setThruToPart (toPartButton.getToggleState()); };
+    toPartButton.onClick = [this] { proc.setThruToPart (toPartButton.getToggleState()); updateChannelLabel(); };
     content.addAndMakeVisible (toPartButton);
 
     followButton.setTooltip ("Read the part back when you change a patch or turn a knob on the MC-909, so the editor "
@@ -926,10 +926,22 @@ void MC909EditorComponent::timerCallback()
         statusLabel.setText (text, juce::dontSendNotification);
 }
 
+void MC909EditorComponent::updateChannelLabel()
+{
+    const juce::String part (proc.getSelectedPart() + 1);
+
+    // Remapping must never be silent: when To part is on, every note from the host arrives on the selected
+    // part whatever channel it was sent on, so say so in the warning colour.
+    const bool remap = proc.getThruToPart();
+    channelLabel.setColour (juce::Label::textColourId, remap ? juce::Colour (0xffff6bc4) : ui::col::textDim);
+    channelLabel.setText (remap ? "REMAPPING ALL HOST MIDI TO PART " + part + " (To part is on)"
+                                : "On-screen keys play on MIDI Ch. " + part + "  (Part " + part + ")",
+                          juce::dontSendNotification);
+}
+
 void MC909EditorComponent::refreshAll()
 {
-    channelLabel.setText ("On-screen keys play on MIDI Ch. " + juce::String (proc.getSelectedPart() + 1)
-                              + "  (Part " + juce::String (proc.getSelectedPart() + 1) + ")", juce::dontSendNotification);
+    updateChannelLabel();
     if (macroBar != nullptr) macroBar->refresh();
     for (auto* p : pages)
         p->refresh();
