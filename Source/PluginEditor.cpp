@@ -610,6 +610,17 @@ void MC909EditorComponent::rebuildSvdEntries (mc909search::Kind k)
                 list.push_back (svd::makeSearchEntry (src.file, slot, k == mc909search::Kind::userPatch ? "USER" : "CARD"));
 
     mc909search::setDynamicEntries (k, std::move (list));
+
+    // Rhythm sets (kits) of the same file, listed beside the factory kits.
+    std::vector<mc909search::DynamicEntry> kits;
+    if (src.file.isLoaded())
+        for (int slot = 1; slot <= svd::kKitSlots; ++slot)
+        {
+            auto d = svd::makeKitSearchEntry (src.file, slot, k == mc909search::Kind::cardPatch);
+            if (! d.name.empty())
+                kits.push_back (std::move (d));
+        }
+    mc909search::setDynamicRhythmEntries (k == mc909search::Kind::cardPatch, std::move (kits));
 }
 
 bool MC909EditorComponent::loadSvd (mc909search::Kind k, const juce::File& file, juce::String* error)
@@ -706,7 +717,8 @@ juce::String MC909EditorComponent::searchActionText (const mc909search::Entry& e
         case Kind::patch:
             return "Select " + juce::String (e.where) + " on Part " + juce::String (part);
         case Kind::rhythmKit:
-            return "Select " + juce::String (e.where) + " on Part " + juce::String (part);
+            return "Select " + juce::String (e.where) + " on Part " + juce::String (part)
+                   + (e.bank != 0 ? " (the unit must hold the same snd909.svd)" : "");
         case Kind::pattern:
         case Kind::patternSet:
         case Kind::rpsPattern:
@@ -755,9 +767,13 @@ juce::String MC909EditorComponent::performSearchAction (const mc909search::Entry
         case Kind::patch:
         case Kind::rhythmKit:
         {
-            // Preset patches: MSB 81, LSB 64-70 (banks A-G). Preset rhythm sets: MSB 82, LSB 64.
+            // Preset patches: MSB 81, LSB 64-70 (banks A-G). Rhythm sets: MSB 82, LSB 64 = preset,
+            // 0 = USER, 32 = CARD (e.bank 1 / 2 for kits that came from a loaded snd909.svd).
             const bool kit = (e.kind == Kind::rhythmKit);
-            proc.selectBankProgram (part, kit ? 82 : 81, kit ? 64 : 64 + e.bank, e.number - 1);
+            const int lsb = kit ? (e.bank == 1 ? 0 : e.bank == 2 ? 32 : 64) : 64 + e.bank;
+            proc.selectBankProgram (part, kit ? 82 : 81, lsb, e.number - 1);
+            if (kit && kitPanel != nullptr)
+                kitPanel->newKitLoaded();       // RESET must not go back to the previous kit's values
 
             // The edit buffer just changed under us; read it back once the unit has switched.
             juce::Component::SafePointer<MC909EditorComponent> safe (this);

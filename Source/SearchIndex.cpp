@@ -135,7 +135,7 @@ std::vector<std::string> Searcher::tokenise (const std::string& query)
 namespace
 {
     struct Dyn { DynamicEntry d; Entry e; };
-    std::vector<std::unique_ptr<Dyn>> g_dyn[2];     // user, card
+    std::vector<std::unique_ptr<Dyn>> g_dyn[4];     // user patches, card patches, user rhythm sets, card rhythm sets
     std::vector<const Entry*> g_dynFlat;
 
     void flatten()
@@ -160,6 +160,21 @@ void setDynamicEntries (Kind k, std::vector<DynamicEntry> entries)
         x->d = std::move (d);
         x->e = Entry { k, x->d.name.c_str(), x->d.where.c_str(), x->d.extra.c_str(), x->d.detail.c_str(),
                        x->d.number, 0 };
+        list.push_back (std::move (x));
+    }
+    flatten();
+}
+
+void setDynamicRhythmEntries (bool card, std::vector<DynamicEntry> entries)
+{
+    auto& list = g_dyn[card ? 3 : 2];
+    list.clear();
+    for (auto& d : entries)
+    {
+        auto x = std::make_unique<Dyn>();
+        x->d = std::move (d);
+        x->e = Entry { Kind::rhythmKit, x->d.name.c_str(), x->d.where.c_str(), x->d.extra.c_str(), x->d.detail.c_str(),
+                       x->d.number, card ? 2 : 1 };
         list.push_back (std::move (x));
     }
     flatten();

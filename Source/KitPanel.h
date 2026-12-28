@@ -35,6 +35,9 @@ public:
     void close();
     bool isOpen() const { return isVisible(); }
 
+    /** A different kit was selected (search, unit): forget which values counted as "original" for RESET. */
+    void newKitLoaded();
+
     /** Re-read every control from the editor's copy of the kit. */
     void refresh();
 

@@ -27,6 +27,9 @@ public:
 
     bool isLoaded() const { return ! bytes.empty(); }
 
+    /** The whole file as loaded (the rhythm-set reader in SvdKit.h works on these bytes). */
+    const std::vector<uint8_t>& raw() const { return bytes; }
+
     /** Patch name of slot 1-256, trailing spaces removed. */
     std::string name (int slot) const;
 

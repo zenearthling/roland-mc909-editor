@@ -56,6 +56,9 @@ public:
         slider.updateText();
     }
 
+    /** Where double-click sends the knob: the drum's own value, not a fixed default. */
+    void setHome (int v) { slider.setDoubleClickReturnValue (true, v); }
+
     void setValue (int v)
     {
         const juce::ScopedValueSetter<bool> guard (updating, true);
@@ -180,19 +183,60 @@ public:
         pan.setTooltip ("Stereo position");
         tone.setTooltip ("Brightness (filter cutoff). Turning it switches the filter on if it was off");
 
-        tune.onChange  = [this] (int v) { proc.setPadValue (pad, def ("rn.coarse"), 60 + v); };
-        level.onChange = [this] (int v) { proc.setPadValue (pad, def ("rn.level"), v); };
-        pan.onChange   = [this] (int v) { proc.setPadValue (pad, def ("rn.pan"), 64 + v); };
+        tune.onChange  = [this] (int v) { remember(); proc.setPadValue (pad, def ("rn.coarse"), 60 + v); };
+        level.onChange = [this] (int v) { remember(); proc.setPadValue (pad, def ("rn.level"), v); };
+        pan.onChange   = [this] (int v) { remember(); proc.setPadValue (pad, def ("rn.pan"), 64 + v); };
         tone.onChange  = [this] (int v)
         {
+            remember();
             if (proc.getPadValue (pad, def ("rn.tvf_type")) == 0)
                 proc.setPadValue (pad, def ("rn.tvf_type"), 1);     // LPF
             proc.setPadValue (pad, def ("rn.tvf_cutoff"), v);
         };
-        decay.onChange = [this] (int v) { setDecay (v); };
+        decay.onChange = [this] (int v) { remember(); setDecay (v); };
+
+        resetButton.setTooltip ("Put all five knobs back to how this drum was when the kit was read. "
+                                "Double-click a single knob to reset just that one");
+        resetButton.onClick = [this] { resetAll(); };
+        addAndMakeVisible (resetButton);
     }
 
-    void forgetDecay() { decayOn = false; }
+    /** The kit was read again or a different kit was selected: what the drum "was" is no longer known. */
+    void forgetDecay()
+    {
+        decayOn = false;
+        touched = false;
+    }
+
+    /** Before the first knob move the drum's current values ARE its originals; after it they are frozen. */
+    void captureOriginal()
+    {
+        if (touched)
+            return;
+        orig.coarse = proc.getPadValue (pad, def ("rn.coarse"));
+        orig.level  = proc.getPadValue (pad, def ("rn.level"));
+        orig.pan    = proc.getPadValue (pad, def ("rn.pan"));
+        orig.type   = proc.getPadValue (pad, def ("rn.tvf_type"));
+        orig.cutoff = proc.getPadValue (pad, def ("rn.tvf_cutoff"));
+        tune.setHome (juce::jlimit (-36, 36, orig.coarse - 60));
+        level.setHome (orig.level);
+        pan.setHome (orig.pan - 64);
+        tone.setHome (orig.cutoff);
+        decay.setHome (127);                  // Off = the drum's own envelope
+    }
+
+    void resetAll()
+    {
+        if (! touched)
+            return;
+        setDecay (127);
+        proc.setPadValue (pad, def ("rn.coarse"), orig.coarse);
+        proc.setPadValue (pad, def ("rn.level"),  orig.level);
+        proc.setPadValue (pad, def ("rn.pan"),    orig.pan);
+        proc.setPadValue (pad, def ("rn.tvf_type"),   orig.type);
+        proc.setPadValue (pad, def ("rn.tvf_cutoff"), orig.cutoff);
+        refresh();
+    }
 
     /** Called ~30 times a second: light the PLAY button while this drum's key is held, and let it fade after. */
     void pulse()
@@ -208,6 +252,7 @@ public:
 
     void refresh()
     {
+        captureOriginal();
         if (! nameEditor.hasKeyboardFocus (true))
             nameEditor.setText (proc.getPadName (pad), juce::dontSendNotification);
 
@@ -226,6 +271,8 @@ public:
         auto top = r.removeFromTop (24);
         keyLabel.setBounds (top.removeFromLeft (62));
         play.setBounds (top.removeFromRight (52));
+        top.removeFromRight (4);
+        resetButton.setBounds (top.removeFromRight (50));
         top.removeFromRight (6);
         nameEditor.setBounds (top);
 
@@ -294,6 +341,13 @@ private:
     HoldButton play { "PLAY" };
     juce::TextButton waveButton;
     Knob tune, decay, level, pan, tone;
+
+    /** Called before every knob move: from now on the values captured so far are "the original". */
+    void remember() { captureOriginal(); touched = true; }
+
+    struct Orig { int coarse = 60, level = 127, pan = 64, type = 0, cutoff = 127; } orig;
+    bool touched = false;
+    juce::TextButton resetButton { "RESET" };
 
     bool decayOn = false;
     int  original[7] {};
@@ -408,6 +462,12 @@ void KitPanel::refresh()
         s->refresh();
 
     note.setText (headerNote(), juce::dontSendNotification);
+}
+
+void KitPanel::newKitLoaded()
+{
+    for (auto* s : strips)
+        s->forgetDecay();
 }
 
 void KitPanel::readKit()

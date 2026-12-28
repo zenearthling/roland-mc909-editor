@@ -52,10 +52,16 @@ extern const int   kNumEntries;
 struct DynamicEntry
 {
     std::string name, where, extra, detail;
-    int number = 0;     ///< slot 1-256
+    int number = 0;     ///< slot 1-256 (patches) or 1-128 (rhythm sets)
+    int bank = 0;       ///< rhythm sets only: 1 = USER, 2 = CARD
 };
 
 void setDynamicEntries (Kind userOrCard, std::vector<DynamicEntry> entries);
+
+/** USER (card = false) or CARD rhythm sets from a snd909.svd. They are ordinary Kind::rhythmKit entries, so
+    they show up under Rhythm Kits and in All, with Entry::bank = 1 (USER) or 2 (CARD); factory kits have
+    bank 0. Same ownership rules as setDynamicEntries(); call Searcher::refresh() afterwards. */
+void setDynamicRhythmEntries (bool card, std::vector<DynamicEntry> entries);
 int  totalEntries();
 const Entry& entryAt (int index);
 
